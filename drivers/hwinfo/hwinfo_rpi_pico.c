@@ -8,6 +8,7 @@
 #include <string.h>
 #include <zephyr/drivers/hwinfo.h>
 #include <hardware/flash.h>
+#include <hardware/structs/watchdog.h>
 #if defined(CONFIG_SOC_SERIES_RP2040)
 #include <hardware/structs/vreg_and_chip_reset.h>
 #else
@@ -108,6 +109,20 @@ int z_impl_hwinfo_get_reset_cause(uint32_t *cause)
 	}
 #endif
 
+	/*
+	 * A watchdog reset that goes through the PSM (PSM_WDSEL, as set up by
+	 * the watchdog driver) is not a chip-level reset, so it does not show
+	 * in the chip reset register above. The watchdog logs it in its own
+	 * REASON register, which a hardware reset clears.
+	 */
+	if (watchdog_hw->reason & WATCHDOG_REASON_TIMER_BITS) {
+		flags |= RESET_WATCHDOG;
+	}
+
+	if (watchdog_hw->reason & WATCHDOG_REASON_FORCE_BITS) {
+		flags |= RESET_SOFTWARE;
+	}
+
 	*cause = flags;
 	return 0;
 }
@@ -121,9 +136,9 @@ int z_impl_hwinfo_clear_reset_cause(void)
 
 int z_impl_hwinfo_get_supported_reset_cause(uint32_t *supported)
 {
-	*supported = RESET_PIN | RESET_DEBUG | RESET_POR;
+	*supported = RESET_PIN | RESET_DEBUG | RESET_POR | RESET_WATCHDOG | RESET_SOFTWARE;
 #if defined(CONFIG_SOC_SERIES_RP2350)
-	*supported |= RESET_BROWNOUT | RESET_WATCHDOG | RESET_SECURITY;
+	*supported |= RESET_BROWNOUT | RESET_SECURITY;
 #endif
 
 	return 0;
